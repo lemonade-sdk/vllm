@@ -1,0 +1,41 @@
+# AMD-internal only: amd-rocm/lemonade and amd-rocm/devlab upload this file. Not for
+# upstream. Each job builds the portable tarball from the published ROCm nightly wheel
+# and qualifies it on one GPU family, in a clean Ubuntu container with no other ROCm.
+steps:
+  - label: ":amd: ({{matrix}}) Portable tarball"
+    agents:
+      queue: "{{matrix}}"
+    matrix:
+      - amd_gfx1151
+      - amd_gfx1201
+      - amd_mi300_1
+      - amd_mi355_1
+    timeout_in_minutes: 150
+    plugins:
+      - kubernetes:
+          podSpecPatch:
+            imagePullSecrets: [{name: docker-config}]
+            containers:
+              - name: container-0
+                image: ubuntu:22.04
+                resources:
+                  limits: {amd.com/gpu: "1"}
+                  requests: {amd.com/gpu: "1"}
+                volumeMounts:
+                  - {name: devshm, mountPath: /dev/shm}
+            volumes:
+              - name: devshm
+                emptyDir: {medium: Memory, sizeLimit: 16Gi}
+    command: |
+      set -euo pipefail
+      id; nproc; df -h . /dev/shm; ls -l /dev/kfd /dev/dri
+      apt-get update -q
+      apt-get install -qy --no-install-recommends ca-certificates curl gcc libc6-dev \
+        python3
+      curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin sh
+      bash tools/vllm-rocm/build_portable.sh dist --pre vllm \
+        --index-strategy unsafe-best-match \
+        --extra-index-url https://wheels.vllm.ai/rocm/nightly/rocm101
+      python3 tools/vllm-rocm/qualify_portable.py dist/*.tar.gz
+    artifact_paths:
+      - vllm-portable-server.log
