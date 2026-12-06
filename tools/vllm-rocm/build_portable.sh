@@ -43,6 +43,7 @@ cat > "$root/bin/vllm" <<'EOF'
 here=$(dirname "$(readlink -f "$0")")
 ROCM_PATH=$(echo "${here%/bin}"/lib/python*/site-packages/_rocm_sdk_core)
 export ROCM_PATH ROCM_HOME="$ROCM_PATH" PYTHONNOUSERSITE=1
+unset PYTHONPATH PYTHONHOME
 exec "$here/python3" -P -m vllm.entrypoints.cli.main "$@"
 EOF
 
