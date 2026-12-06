@@ -8,6 +8,7 @@ steps:
     matrix:
       - amd_gfx1151
       - amd_gfx1201
+      - amd_mi250_1
       - amd_mi300_1
       - amd_mi355_1
     timeout_in_minutes: 150
@@ -27,8 +28,8 @@ steps:
               - name: devshm
                 emptyDir: {medium: Memory, sizeLimit: 16Gi}
     command: |
-      set -euo pipefail
-      id; nproc; df -h . /dev/shm; ls -l /dev/kfd /dev/dri
+      set -eu
+      id; nproc; df -h . /dev/shm; ls -l /dev/kfd /dev/dri || true
       apt-get update -q
       apt-get install -qy --no-install-recommends ca-certificates curl gcc libc6-dev \
         python3
