@@ -8,9 +8,6 @@ steps:
     matrix:
       - amd_gfx1151
       - amd_gfx1201
-      - amd_mi250_1
-      - amd_mi300_1
-      - amd_mi355_1
     timeout_in_minutes: 150
     plugins:
       - kubernetes:
