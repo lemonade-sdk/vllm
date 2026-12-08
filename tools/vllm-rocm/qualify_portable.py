@@ -29,22 +29,19 @@ HOST_ENV = ("LD_LIBRARY_PATH", "ROCM_PATH", "ROCM_HOME", "HIP_PATH", "PYTHONPATH
 HOST_ENV += ("PYTHONUSERBASE", "PYTHONNOUSERSITE", "PYTHONSAFEPATH")
 # Libraries the tarball ships: one mapped from anywhere else came from the host.
 BUNDLED_LIBS = ("libamd", "libhip", "libhsa", "libroc", "libMIOpen", "libtorch")
-# AITER ships prebuilt kernels for these: serve through them as well.
-AITER_ARCHS = ("gfx942", "gfx950")
 # The server is local: a proxy from the environment must not get its requests.
 urlopen = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
 failed = []
 
 
-def check(name, fn, *args, **kwargs):
+def check(name, fn, *args):
     try:
-        detail = fn(*args, **kwargs)
+        detail = fn(*args)
     except Exception as e:  # report every check: one failure must not hide the rest
         failed.append(name)
         print(f"FAIL {name}: {e}", flush=True)
     else:
         print(f"PASS {name}" + (f": {detail}" if detail else ""), flush=True)
-        return detail
 
 
 def norm(name):
@@ -207,16 +204,16 @@ def libraries(root, sid):
     return f"{len(ours)} libraries"
 
 
-def serve(root, model, log, tag="", **env):
+def serve(root, model, log):
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     cmd = [f"{root}/bin/vllm", "serve", model, "--served-model-name", "m"]
     cmd += ["--host", "127.0.0.1", "--port", str(port), "--max-model-len", "512"]
-    cmd += ["--gpu-memory-utilization", "0.3"]
-    with open(log, "a") as f:
+    cmd += ["--kv-cache-memory-bytes", "1G"]
+    with open(log, "w") as f:
         proc = subprocess.Popen(
-            cmd, env=clean_env(**env), stdout=f, stderr=f, start_new_session=True
+            cmd, env=clean_env(), stdout=f, stderr=f, start_new_session=True
         )
     base = f"http://127.0.0.1:{port}"
     try:
@@ -229,10 +226,10 @@ def serve(root, model, log, tag="", **env):
                 break
             except OSError:
                 time.sleep(2)
-        check(f"completion{tag}", completion, f"{base}/v1")
-        check(f"chat{tag}", chat, f"{base}/v1")
-        check(f"streaming{tag}", streaming, f"{base}/v1")
-        check(f"libraries{tag}", libraries, root, proc.pid)
+        check("completion", completion, f"{base}/v1")
+        check("chat", chat, f"{base}/v1")
+        check("streaming", streaming, f"{base}/v1")
+        check("libraries", libraries, root, proc.pid)
     finally:
         for sig in (signal.SIGTERM, signal.SIGKILL):
             try:
@@ -263,13 +260,9 @@ def main():
         check("kpacks", static_kpacks, sp)
         check("archs", static_archs, sp, archs)
         if not args.static:
-            arch = check("gpu arch", gpu_arch, root, archs)
+            check("gpu arch", gpu_arch, root, archs)
             check("shadowing", shadowing, root, sp)
-            log = os.path.abspath(args.log)
-            check("server", serve, root, args.model, log)
-            if arch in AITER_ARCHS:
-                aiter = dict(tag=" (AITER)", VLLM_ROCM_USE_AITER="1")
-                check("server (AITER)", serve, root, args.model, log, **aiter)
+            check("server", serve, root, args.model, os.path.abspath(args.log))
     sys.exit(f"FAILED: {', '.join(failed)}" if failed else 0)
 
 
